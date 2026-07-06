@@ -1,0 +1,243 @@
+################################################################
+# ConfVars - Rails 設定値管理gem ドキュメント
+################################################################
+
+
+# このジェムは何をするものか
+---------------------------------
+Rails アプリの設定値（APIキー、パスワード、エンドポイントURLなど）を
+config/conf_vars/ 以下の Ruby ファイルで環境ごとに管理する仕組みです。
+
+機密情報を git に乗せないことを強制する仕組みが内蔵されており、
+.gitignore への記載が確認されていない場合は起動時にエラーになります。
+
+
+################################################################
+# セットアップ
+################################################################
+
+# 1. .gitignore への追記
+---------------------------------
+まず .gitignore に以下のいずれかを追加してください。
+記載がないとジェムの初期化時にエラーで止まります。
+
+    /config/conf_vars/
+
+これで config/conf_vars/ 以下のファイルが git 管理対象外になります。
+
+
+# 2. 設定ファイルの配置場所
+---------------------------------
+    config/
+    └── conf_vars/
+        ├── database.rb
+        ├── external_api.rb
+        └── （任意のファイル名）.rb
+
+ファイル名（拡張子を除いた部分）がそのまま設定のキーになります。
+
+
+# 3. 設定ファイルの書き方
+---------------------------------
+各ファイルは環境名をキーにしたハッシュを記述します。
+ファイルの中身は {} で囲まずに書きます（ジェム側が補います）。
+
+    development: {
+        api_key: "dev-key-1234",
+        endpoint: "https://sandbox.example.com",
+    },
+    staging: {
+        api_key: "stg-key-5678",
+        endpoint: "https://stg.example.com",
+    },
+    production: {
+        api_key: "prod-key-9999",
+        endpoint: "https://api.example.com",
+    },
+
+環境名は RAILS_ENV または RACK_ENV の値と照合されます。
+どちらも未設定の場合は development として扱われます。
+
+
+# 4. ネストしたハッシュも書ける
+---------------------------------
+    development: {
+        smtp: {
+            host: "localhost",
+            port: 1025,
+            password: "dev-pass",
+        },
+    },
+    production: {
+        smtp: {
+            host: "smtp.example.com",
+            port: 587,
+            password: "prod-pass",
+        },
+    },
+
+
+# 5. 値を意図的に「なし」にしたい場合
+---------------------------------
+その環境では値を設定しないことを明示したい場合は ConfVars::None を使います。
+nil との違いは、「意図的に設定していない」ことをコード上で表現できる点です。
+
+    development: {
+        sentry_dsn: ConfVars::None,
+    },
+    production: {
+        sentry_dsn: "https://xxxxx@sentry.io/12345",
+    },
+
+apply メソッド（後述）と組み合わせると、
+ConfVars::None の場合は代入をスキップする挙動になります。
+
+
+################################################################
+# 使い方
+################################################################
+
+# 値を取得する - ConfVars.get
+---------------------------------
+書式: ConfVars.get(ファイル名のシンボル, *パス)
+
+    # config/conf_vars/external_api.rb の :development の :api_key を取得
+    ConfVars.get(:external_api, :api_key)
+
+    # ネストしたキーはパスとして続けて指定する
+    ConfVars.get(:mail, :smtp, :host)
+
+パスで辿れないキーがある場合はエラーになります。
+
+
+# ファイル全体のハッシュを取得する - ConfVars[]
+---------------------------------
+書式: ConfVars[ファイル名のシンボル]
+
+環境ごとのハッシュ全体が返ります（環境キーも含む全体）。
+
+    config = ConfVars[:external_api]
+    # => { development: { api_key: "dev-key-1234", ... }, ... }
+
+特定の環境の値だけ欲しい場合は get を使ってください。
+
+
+# YAML 形式で取得する - ConfVars.get_to_yaml
+---------------------------------
+書式: ConfVars.get_to_yaml(ファイル名のシンボル, *パス)
+
+現在の環境の値だけを YAML 文字列として返します。
+database.yml など YAML で設定を渡すライブラリと組み合わせる場面で使います。
+
+    ConfVars.get_to_yaml(:database)
+    # => "production:\n  host: db.example.com\n  ..."
+
+    ConfVars.get_to_yaml(:database, :primary)
+    # 特定のキー以下だけを YAML 化することもできます
+
+
+# 設定を直接オブジェクトに適用する - ConfVars.apply
+---------------------------------
+書式: ConfVars.apply(メソッド名, 対象オブジェクト, ファイル名のシンボル, *パス)
+
+対象オブジェクトの `メソッド名=` を呼び出して値を設定します。
+値が ConfVars::None の場合は何もしません（スキップ）。
+
+    # SomeMailer.smtp_password = ConfVars.get(:mail, :smtp, :password) の代わりに
+    ConfVars.apply(:smtp_password, SomeMailer, :mail, :smtp, :password)
+
+    # config/initializers/ の中で使うのが典型的なパターンです
+    ConfVars.apply(:dsn, Sentry, :sentry, :dsn)
+
+
+################################################################
+# エラーと対処
+################################################################
+
+    エラーメッセージ                                    | 原因と対処
+    --------------------------------------------------- | -------------------------------------------
+    ConfVars.setup! が呼ばれていません                  | Rails 以外の環境で setup! を呼んでいない
+    conf_vars/xxx.rb が見つかりません                   | ファイル名かキーのタイポを確認する
+    :production の定義がありません                      | そのファイルに current env のキーがない
+    [:smtp][:host] に :port の定義がありません          | ネストしたキーのタイポを確認する
+    .gitignore に /config/conf_vars/ が含まれていません | .gitignore への追記が必要
+
+
+################################################################
+# サンプルファイルの生成（チームメンバーへの共有用）
+################################################################
+
+config/conf_vars/ は git 管理対象外なので、
+新しくリポジトリをクローンした人は手元に設定ファイルがありません。
+
+そのためのサンプルファイルを config/conf_vars.sample/ に生成するタスクがあります。
+こちらは git に含めて共有することを想定しています。
+
+
+# 特定ファイルのサンプルを生成
+---------------------------------
+    rake conf_vars:generate_sample FILE=external_api.rb
+
+    config/conf_vars.sample/external_api.rb が生成されます。
+    値は実際の値ではなく String / Numeric / Boolean / ConfVars::None といった型名に置き換わります。
+
+    生成例:
+        {
+            development: {
+                api_key: "String",
+                retry_count: "Numeric",
+                enabled: "Boolean",
+                webhook_secret: ConfVars::None,
+            },
+        }
+
+
+# 全ファイルのサンプルをまとめて生成
+---------------------------------
+    rake conf_vars:generate_sample_all
+
+    conf_vars/ 以下の全 .rb ファイルに対してサンプルを生成します。
+    conf_vars/ 側に対応ファイルがない孤立サンプルがある場合は、
+    タスク終了後にファイル名が列挙されます（削除するかどうかは手動で判断）。
+
+
+# 新しくリポジトリをクローンした人の作業手順
+---------------------------------
+    1. config/conf_vars.sample/ の中身を見る
+    2. config/conf_vars/ ディレクトリを作成する
+    3. サンプルをコピーして実際の値を埋める
+
+    cp config/conf_vars.sample/external_api.rb config/conf_vars/external_api.rb
+    # => エディタで開いて "String" などを実際の値に置き換える
+
+
+################################################################
+# Rails との連携（Railtie）
+################################################################
+
+Rails アプリであれば railtie が自動で読み込まれるため、
+明示的に ConfVars.setup! を呼ぶ必要はありません。
+
+config.before_configuration のタイミングで初期化されるので、
+initializers よりも早い段階で設定値が利用可能になります。
+
+
+################################################################
+# 非 Rails 環境での使い方
+################################################################
+
+Rails を使わない場合は手動で setup! を呼んでください。
+
+    require "conf_vars"
+    ConfVars.setup!
+
+    # カレントディレクトリの config/conf_vars/ が参照されます
+    ConfVars.get(:external_api, :api_key)
+
+パスに問題があって参照できない場合は
+
+    require "conf_vars"
+    ConfVars.setup!('/path/to/root_dir')
+
+のように絶対パスを指定してください
+
