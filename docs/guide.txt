@@ -240,4 +240,3 @@ Rails を使わない場合は手動で setup! を呼んでください。
     ConfVars.setup!('/path/to/root_dir')
 
 のように絶対パスを指定してください
-

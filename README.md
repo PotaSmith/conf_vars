@@ -1,26 +1,34 @@
 # ConfVars
 
-ConfVars は、Rails アプリの設定値を `config/conf_vars/` 以下の Ruby ファイルで環境ごとに管理するための小さな gem です。
+[English](./README.md) | [日本語](./README.ja.md)
 
-API キー、パスワード、外部サービスのエンドポイント URL などをアプリ本体のコードから分離し、ローカルの設定ファイルとして扱います。`config/conf_vars/` が `.gitignore` に含まれていない場合は初期化時にエラーにするため、機密値を Git に入れてしまう事故を起こしにくくします。
+ConfVars is a small gem for managing Rails application configuration values by environment using Ruby files under `config/conf_vars/`.
 
-この gem は、暗号化された credentials 管理の置き換えではありません。値を「Rails アプリから読みやすいローカル設定ファイル」として置き、サンプルファイルだけを Git で共有するための仕組みです。
+It separates API keys, passwords, external service endpoint URLs, and similar values from the application code, and treats them as local configuration files. If `config/conf_vars/` is not listed in `.gitignore`, ConfVars raises an error during initialization, making it harder to accidentally commit sensitive values to Git.
+
+This gem is not a replacement for encrypted credentials management. It is a mechanism for keeping values in local configuration files that are easy to read from a Rails application, while sharing only sample files through Git.
 
 ## Installation
 
-RubyGems に公開せず GitHub から利用する場合は、アプリ側の `Gemfile` に次のように書きます。
+Add this to your Gemfile.
 
 ```ruby
 gem "conf_vars", git: "https://github.com/PotaSmith/conf_vars.git", tag: "v0.1.0"
 ```
 
-開発中の最新版を直接使う場合は `branch: "main"` を指定できます。
+To use the latest development version directly, specify `branch: "main"`.
 
 ```ruby
 gem "conf_vars", git: "https://github.com/PotaSmith/conf_vars.git", branch: "main"
 ```
 
-その後、通常通り bundle install します。
+Or use a local path.
+
+```ruby
+gem "conf_vars", path: "/path/to/conf_vars"
+```
+
+Then run bundle install as usual.
 
 ```bash
 bundle install
@@ -28,19 +36,19 @@ bundle install
 
 ## Setup
 
-まず、アプリ側の `.gitignore` に `config/conf_vars/` を追加します。
+First, add `config/conf_vars/` to the application's `.gitignore`.
 
 ```gitignore
 /config/conf_vars/
 ```
 
-この設定がない場合、ConfVars は初期化時にエラーになります。
+If this setting is missing, ConfVars raises an error during initialization.
 
-既に `config/conf_vars/` 配下のファイルを Git に追加してしまっている場合は、`.gitignore` を追加するだけでは追跡対象から外れません。その場合は、アプリ側で `git rm --cached` などを使って追跡対象から外してください。
+If files under `config/conf_vars/` have already been added to Git, adding `.gitignore` is not enough to stop tracking them. In that case, remove them from Git tracking on the application side using `git rm --cached` or a similar command.
 
 ## Configuration files
 
-設定ファイルはアプリ側の `config/conf_vars/` に置きます。
+Configuration files are placed under `config/conf_vars/` in the application.
 
 ```text
 config/
@@ -50,9 +58,9 @@ config/
     └── database.rb
 ```
 
-ファイル名から拡張子を除いた名前が、ConfVars で参照するキーになります。たとえば `config/conf_vars/external_api.rb` は `:external_api` で参照します。
+The file name without the extension becomes the key used by ConfVars. For example, `config/conf_vars/external_api.rb` is referenced as `:external_api`.
 
-各ファイルには、環境名をキーにした Hash の中身を書きます。ファイル全体を `{}` で囲む必要はありません。
+Each file contains the body of a Hash keyed by environment name. The whole file does not need to be wrapped in `{}`.
 
 ```ruby
 development: {
@@ -65,9 +73,9 @@ production: {
 },
 ```
 
-環境名は `RAILS_ENV`、`RACK_ENV`、`development` の順で決まります。
+The environment is resolved in this order: `RAILS_ENV`, `RACK_ENV`, then `development`.
 
-ネストした Hash もそのまま書けます。
+Nested Hash values can be written as-is.
 
 ```ruby
 development: {
@@ -88,36 +96,36 @@ production: {
 
 ## Usage
 
-Rails アプリでは Railtie により `before_configuration` のタイミングで `ConfVars.setup!` が呼ばれます。そのため、通常は手動で初期化する必要はありません。
+In a Rails application, the Railtie calls `ConfVars.setup!` during `before_configuration`. In normal Rails usage, manual initialization is not required.
 
-値を取得するには `ConfVars.get` を使います。
+Use `ConfVars.get` to retrieve values.
 
 ```ruby
 ConfVars.get(:external_api, :api_key)
 ConfVars.get(:mail, :smtp, :host)
 ```
 
-ファイル全体の Hash を取得する場合は `ConfVars[]` を使います。
+Use `ConfVars[]` to retrieve the whole Hash for a configuration file.
 
 ```ruby
 ConfVars[:external_api]
 ```
 
-現在の環境の値を YAML 文字列として取得する場合は `ConfVars.get_to_yaml` を使います。
+Use `ConfVars.get_to_yaml` to retrieve the current environment's value as a YAML string.
 
 ```ruby
 ConfVars.get_to_yaml(:database)
 ConfVars.get_to_yaml(:database, :primary)
 ```
 
-対象オブジェクトの setter に値を直接渡す場合は `ConfVars.apply` を使います。
+Use `ConfVars.apply` to pass a value directly to a setter on a target object.
 
 ```ruby
 ConfVars.apply(:dsn, Sentry, :sentry, :dsn)
 ConfVars.apply(:smtp_password, SomeMailer, :mail, :smtp, :password)
 ```
 
-これは次の処理に近いものです。
+This is roughly equivalent to the following.
 
 ```ruby
 Sentry.dsn = ConfVars.get(:sentry, :dsn)
@@ -125,7 +133,7 @@ Sentry.dsn = ConfVars.get(:sentry, :dsn)
 
 ## ConfVars::None
 
-環境によって「値を設定しない」ことを明示したい場合は `ConfVars::None` を使います。
+Use `ConfVars::None` when you want to explicitly say that no value should be set in a given environment.
 
 ```ruby
 development: {
@@ -136,14 +144,14 @@ production: {
 },
 ```
 
-`ConfVars.get` では `ConfVars::None` がそのまま返ります。
+With `ConfVars.get`, `ConfVars::None` is returned as-is.
 
 ```ruby
 ConfVars.get(:sentry, :sentry_dsn)
 # => ConfVars::None
 ```
 
-`ConfVars.apply` では、値が `ConfVars::None` の場合は setter 呼び出しをスキップします。
+With `ConfVars.apply`, if the value is `ConfVars::None`, the setter call is skipped.
 
 ```ruby
 ConfVars.apply(:dsn, Sentry, :sentry, :sentry_dsn)
@@ -151,23 +159,23 @@ ConfVars.apply(:dsn, Sentry, :sentry, :sentry_dsn)
 
 ## Sample files
 
-`config/conf_vars/` は Git 管理対象外にするため、新しくリポジトリを clone した人には実設定ファイルがありません。
+Because `config/conf_vars/` is excluded from Git tracking, people who newly clone the repository will not have the actual configuration files.
 
-その代わりに、共有用のサンプルファイルを `config/conf_vars.sample/` に生成できます。このディレクトリは Git に含める想定です。
+Instead, shared sample files can be generated under `config/conf_vars.sample/`. This directory is intended to be committed to Git.
 
-特定のファイルだけ生成する場合は次のタスクを使います。
+Use the following task to generate a sample for a single file.
 
 ```bash
 rake conf_vars:generate_sample FILE=external_api.rb
 ```
 
-すべての設定ファイルに対して生成する場合は次のタスクを使います。
+Use the following task to generate samples for all configuration files.
 
 ```bash
 rake conf_vars:generate_sample_all
 ```
 
-生成されるサンプルでは、実際の値は `String`、`Numeric`、`Boolean`、`ConfVars::None` などに置き換えられます。
+In the generated samples, actual values are replaced with `String`, `Numeric`, `Boolean`, `ConfVars::None`, and similar placeholders.
 
 ```ruby
 {
@@ -180,7 +188,7 @@ rake conf_vars:generate_sample_all
 }
 ```
 
-新しく clone した人は、サンプルファイルを `config/conf_vars/` にコピーして実際の値を入れます。
+A person who newly clones the repository should copy the sample file into `config/conf_vars/` and fill in the actual values.
 
 ```bash
 mkdir -p config/conf_vars
@@ -189,7 +197,7 @@ cp config/conf_vars.sample/external_api.rb config/conf_vars/external_api.rb
 
 ## Non-Rails usage
 
-Rails 以外で使う場合は、手動で `ConfVars.setup!` を呼びます。
+When using ConfVars outside Rails, call `ConfVars.setup!` manually.
 
 ```ruby
 require "conf_vars"
@@ -198,7 +206,7 @@ ConfVars.setup!
 ConfVars.get(:external_api, :api_key)
 ```
 
-デフォルトではカレントディレクトリ配下の `config/conf_vars/` を読みます。別の root path を使う場合は引数で指定できます。
+By default, ConfVars reads `config/conf_vars/` under the current directory. To use another root path, pass it as an argument.
 
 ```ruby
 ConfVars.setup!("/path/to/app")
@@ -206,14 +214,14 @@ ConfVars.setup!("/path/to/app")
 
 ## Errors
 
-代表的なエラーは次の通りです。
+Common errors are as follows.
 
 | Message | Meaning |
 | --- | --- |
-| `ConfVars.setup! が呼ばれていません` | Rails 以外の環境で `setup!` が呼ばれていません。 |
-| `conf_vars/xxx.rb が見つかりません` | 指定した設定ファイルが存在しません。 |
-| `:production の定義がありません` | 現在の環境に対応するキーが設定ファイル内にありません。 |
-| `.gitignore に ... が含まれていません` | `config/conf_vars/` が Git 管理対象外になっていません。 |
+| `ConfVars.setup! が呼ばれていません` | `setup!` has not been called outside Rails. |
+| `conf_vars/xxx.rb が見つかりません` | The specified configuration file does not exist. |
+| `:production の定義がありません` | The configuration file does not define the current environment key. |
+| `.gitignore に ... が含まれていません` | `config/conf_vars/` is not excluded from Git tracking. |
 
 ## Development
 
