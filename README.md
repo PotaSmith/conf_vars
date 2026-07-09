@@ -13,7 +13,7 @@ This gem is not a replacement for encrypted credentials management. It is a mech
 Add this to your Gemfile.
 
 ```ruby
-gem "conf_vars", git: "https://github.com/PotaSmith/conf_vars.git", tag: "v0.1.0"
+gem "conf_vars", git: "https://github.com/PotaSmith/conf_vars.git", tag: "v0.1.1"
 ```
 
 To use the latest development version directly, specify `branch: "main"`.

@@ -13,7 +13,7 @@ API キー、パスワード、外部サービスのエンドポイント URL �
 Gemfile に追加します。
 
 ```ruby
-gem "conf_vars", git: "https://github.com/PotaSmith/conf_vars.git", tag: "v0.1.0"
+gem "conf_vars", git: "https://github.com/PotaSmith/conf_vars.git", tag: "v0.1.1"
 ```
 
 開発中の最新版を直接使う場合は `branch: "main"` を指定できます。
